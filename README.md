@@ -32,7 +32,7 @@ Java 21 e Docker Desktop com Docker Compose, ou uma instância PostgreSQL acess�
    Copy-Item .env.example .env
    ```
 
-2. Para usar o PostgreSQL local do `docker-compose.yml`, mantenha os valores de exemplo. A configuração do Compose inicia o banco `postgres`, usuário `postgres`, senha `postgres`, na porta `5432`. **Essas credenciais são apenas de desenvolvimento**. Para um servidor diferente, edite `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSLMODE` e `DB_CHANNEL_BINDING` no `.env` conforme o seu banco. Não publique o `.env`.
+2. Para usar o PostgreSQL local do `docker-compose.yml`, mantenha os valores de exemplo. A configuração do Compose inicia o banco `postgres`, usuário `postgres`, senha `postgres`, na porta `5432`. **Essas credenciais são apenas de desenvolvimento**. Para um servidor diferente, edite `DATABASE_URL`, `DATABASE_USERNAME` e `DATABASE_PASSWORD` no `.env`. A URL deve começar com `jdbc:postgresql://` e pode conter opções como `?sslmode=require` para conexões remotas. Não publique o `.env`.
 
 3. Inicie o banco (se utilizar Docker):
 
@@ -49,7 +49,7 @@ Java 21 e Docker Desktop com Docker Compose, ou uma instância PostgreSQL acess�
 
    No Linux/macOS, utilize `./mvnw spring-boot:run`.
 
-5. A API estará em `http://localhost:8080`. Teste `GET http://localhost:8080/clientes` no Postman. **Não é preciso criar o banco manualmente com o Docker Compose acima:** o contêiner cria `postgres` na primeira inicialização. Se usar um PostgreSQL instalado separadamente, crie o banco indicado em `DB_NAME` antes de iniciar a API, por exemplo, com `CREATE DATABASE roda_livre;`.
+5. A API estará em `http://localhost:8080`. Teste `GET http://localhost:8080/clientes` no Postman. **Não é preciso criar o banco manualmente com o Docker Compose acima:** o contêiner cria `postgres` na primeira inicialização. Se usar um PostgreSQL instalado separadamente, crie o banco indicado no caminho de `DATABASE_URL` antes de iniciar a API, por exemplo, com `CREATE DATABASE roda_livre;`.
 
 A configuração `spring.jpa.hibernate.ddl-auto=update` cria/atualiza as três tabelas após conectar ao banco. O banco do Compose usa um volume persistente: `docker compose down` interrompe os contêineres sem excluir o volume. Não use `docker compose down -v` caso queira preservar os registros.
 
@@ -171,3 +171,28 @@ Esse comando presume as credenciais locais de exemplo; adapte `-U` e `-d` se voc
 ## Testes recomendados
 
 Valide no Postman: `201` no cadastro; `200` nas consultas e atualizações; `400` para datas ausentes ou mal formatadas, valores inválidos e campos obrigatórios; `404` para IDs inexistentes; `409` para e-mail/código duplicado, inativos, segunda ordem aberta e transições de status inválidas. Reinicie a aplicação para verificar a persistência no PostgreSQL. Em `src/test` existe o teste inicial de contexto do Spring.
+
+
+## Melhorias da revisão técnica
+
+- Specifications centralizam filtros de clientes, serviços e ordens; Services cuidam das regras de negócio.
+- Exceções especializadas (`ClienteNaoEncontradoException`, `ServicoNaoEncontradoException`, `OrdemNaoEncontradaException`, `ConflitoNegocioException`, `RegraInvalidaException`) preservam os mesmos códigos HTTP do contrato, tratados por `GlobalExceptionHandler`.
+- Listagens utilizam `Pageable` nativo: `?page=0&size=20&sort=nome,asc` (clientes/serviços), `?page=0&size=20&sort=dataEntrada,desc` (ordens). Máximo: 100 itens por página.
+- Logs SLF4J/Lombok usam `APP_LOG_LEVEL=INFO` por padrão. Evite registrar credenciais, tokens e dados pessoais.
+- `OrdemServicoEntity` mantém `LAZY` nos relacionamentos; consultas de leitura usam `@EntityGraph` para carregar explicitamente cliente e serviço quando o DTO exige nomes.
+- `BaseEntity` compartilha `id`, `created_at` e `updated_at`. O `data_cadastro` original dos clientes foi preservado para compatibilidade com CSV e resposta JSON.
+- `.env.example` traz variáveis completas. O Spring Boot carrega o `.env` da pasta onde é executado, se existir (`spring.config.import=optional:file:./.env[.properties]`); variáveis de ambiente reais têm prioridade. Em produção, use segredos do provedor, nunca registre a senha no repositório.
+
+### Migração de auditoria para banco existente
+
+**Faça backup do PostgreSQL antes de aplicar mudanças estruturais.** A adição dos campos `created_at` e `updated_at` é compatível com as colunas e registros anteriores. Execute `sql/002_auditoria_base_entity.sql` **uma vez no banco existente**, após conferir o script. O script usa `ADD COLUMN IF NOT EXISTS` e preenche campos históricos existentes; o esquema de produção pode optar por `JPA_DDL_AUTO=validate` depois da migração. O `ddl-auto=update` usado no desenvolvimento também consegue criar as colunas, mas **não substitui o preenchimento dos valores históricos**. A alteração não apaga registros e não altera a consulta SQL de exportação CSV.
+
+### Executando os testes
+
+No Windows, com Java 21 e conexão para baixar dependências Maven:
+
+```powershell
+.\mvnw.cmd clean test
+```
+
+Os testes fornecidos originalmente devem continuar verificando os mesmos contratos. É necessário executar a suíte no ambiente local após a refatoração para confirmar o resultado; não foram realizadas alterações no banco de produção neste pacote.

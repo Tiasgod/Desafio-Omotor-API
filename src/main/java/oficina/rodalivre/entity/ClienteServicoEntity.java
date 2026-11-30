@@ -18,12 +18,7 @@ import java.time.LocalDateTime;
     @UniqueConstraint(name = "uk_clientes_email", columnNames = "email")
     }
 )
-public class ClienteServicoEntity {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Setter(AccessLevel.NONE)
-    private Long id;
+public class ClienteServicoEntity extends BaseEntity {
     @Column(name = "nome", nullable = false, length = 120)
 
     private String nome;

@@ -1,5 +1,7 @@
 package oficina.rodalivre.service;
 import lombok.RequiredArgsConstructor;
+import oficina.rodalivre.api.exceptions.*;
+import lombok.extern.slf4j.Slf4j;
 import oficina.rodalivre.api.dtos.requests.ClienteRequestDTO;
 import oficina.rodalivre.api.dtos.requests.ClienteUpdateDTO;
 import oficina.rodalivre.api.dtos.responses.ClienteResponseDTO;
@@ -7,14 +9,13 @@ import oficina.rodalivre.entity.ClienteServicoEntity;
 import oficina.rodalivre.repository.ClienteServicoRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
-import org.springframework.http.HttpStatus;
+import oficina.rodalivre.api.dtos.filters.ClienteFiltroDTO;
+import oficina.rodalivre.repository.specifications.ClienteSpecification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
-
 import java.util.Locale;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ClienteService {
@@ -24,10 +25,11 @@ public class ClienteService {
     @Transactional
     public ClienteResponseDTO cadastrar(ClienteRequestDTO request) {
 
+        log.debug("Validando cadastro/atualização de cliente");
         String email = normalizarEmail(request.email());
 
         if (clienteRepository.existsByEmailIgnoreCase(email)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"Já existe um cliente cadastrado com este e-mail");
+            throw new ConflitoNegocioException("Já existe um cliente cadastrado com este e-mail");
         }
 
         ClienteServicoEntity cliente = ClienteServicoEntity.builder()
@@ -44,27 +46,9 @@ public class ClienteService {
     @Transactional(readOnly = true)
     public Page<ClienteResponseDTO> listar(String nome,String cidade,Pageable pageable) {
 
-        Specification<ClienteServicoEntity> spec =
-                (root, query, cb) -> cb.conjunction();
+        var spec = ClienteSpecification.filtrar(new ClienteFiltroDTO(nome, cidade));
 
-        if (nome != null && !nome.isBlank()) {
-
-            String filtroNome =
-                    "%" + nome.trim().toLowerCase(Locale.ROOT) + "%";
-
-            spec = spec.and((root, query, cb) ->
-                    cb.like(cb.lower(root.get("nome")), filtroNome));
-        }
-
-        if (cidade != null && !cidade.isBlank()) {
-
-            String filtroCidade =
-                    cidade.trim().toLowerCase(Locale.ROOT);
-
-            spec = spec.and((root, query, cb) ->
-                    cb.equal(cb.lower(root.get("cidade")), filtroCidade));
-        }
-
+        log.debug("Listando clientes: página={}, tamanho={}, ordenação={}", pageable.getPageNumber(), pageable.getPageSize(), pageable.getSort());
         return clienteRepository.findAll(spec, pageable)
                 .map(this::converterParaDTO);
     }
@@ -79,11 +63,12 @@ public class ClienteService {
 
         ClienteServicoEntity cliente = buscarEntidade(id);
 
+        log.debug("Validando cadastro/atualização de cliente");
         String email = normalizarEmail(request.email());
 
         if (clienteRepository.existsByEmailIgnoreCaseAndIdNot(email, id)) {
 
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"Este e-mail já pertence a outro cliente");
+            throw new ConflitoNegocioException("Este e-mail já pertence a outro cliente");
         }
 
         cliente.setNome(request.nome().trim());
@@ -97,7 +82,7 @@ public class ClienteService {
     private ClienteServicoEntity buscarEntidade(Long id) {
 
         return clienteRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Cliente não encontrado: " + id));
+                .orElseThrow(() -> new ClienteNaoEncontradoException(id));
     }
 
     private String normalizarEmail(String email) {

@@ -9,7 +9,7 @@ import oficina.rodalivre.api.dtos.responses.OrdemServicoResponseDTO;
 import oficina.rodalivre.entity.enums.StatusOrdem;
 import oficina.rodalivre.service.OrdemServicoService;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -31,8 +31,7 @@ public class OrdemServicoController {
                 .body(ordemServicoService.cadastrar(request));
     }
     @GetMapping
-    public ResponseEntity<Page<OrdemServicoResponseDTO>> listar(@RequestParam(required = false) StatusOrdem status,@RequestParam(required = false) Long clienteId,@RequestParam(required = false) Long servicoId,@RequestParam(required = false)@DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime dataInicio,@RequestParam(required = false)@DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime dataFim,@RequestParam(defaultValue = "0") @Min(0) int page,@RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        Pageable pageable = PageRequest.of(page, size);
+    public ResponseEntity<Page<OrdemServicoResponseDTO>> listar(@RequestParam(required = false) StatusOrdem status,@RequestParam(required = false) Long clienteId,@RequestParam(required = false) Long servicoId,@RequestParam(required = false)@DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime dataInicio,@RequestParam(required = false)@DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime dataFim,@PageableDefault(size = 20) Pageable pageable) {
         return ResponseEntity.ok(ordemServicoService.listar(
                 status, clienteId, servicoId, dataInicio, dataFim, pageable));
     }

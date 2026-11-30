@@ -19,13 +19,7 @@ import java.math.BigDecimal;
         @UniqueConstraint(name = "uk_servicos_codigo", columnNames = "codigo")
         }
 )
-public class CatalogoServicoEntity {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Setter(AccessLevel.NONE)
-
-    private Long id;
+public class CatalogoServicoEntity extends BaseEntity {
     @Column(name = "codigo", nullable = false, length = 20)
 
     private String codigo;

@@ -1,4 +1,5 @@
 package oficina.rodalivre.api.exceptions;
+import lombok.extern.slf4j.Slf4j;
 import jakarta.validation.ConstraintViolationException;
 import oficina.rodalivre.api.dtos.responses.ErroResponseDTO;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -17,6 +18,7 @@ import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.stream.Collectors;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -86,11 +88,13 @@ public class GlobalExceptionHandler {
                 ? ex.getReason()
                 : "Não foi possível processar a requisição";
 
+        log.warn("Erro de negócio HTTP {}: {}", status.value(), mensagem);
         return criarResposta(status, mensagem);
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErroResponseDTO> tratarIntegridade(DataIntegrityViolationException ex) {
+        log.warn("Violação de integridade detectada durante persistência");
         SQLException erro = buscarErroSql(ex);
 
         if (erro != null) {

@@ -9,7 +9,7 @@ import oficina.rodalivre.api.dtos.responses.CatalogoServicoResponseDTO;
 import oficina.rodalivre.entity.enums.CategoriaServico;
 import oficina.rodalivre.service.CatalogoServicoService;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -29,8 +29,7 @@ public class CatalogoServicoController {
                 .body(catalogoServicoService.cadastrar(request));
     }
     @GetMapping
-    public ResponseEntity<Page<CatalogoServicoResponseDTO>> listar(@RequestParam(required = false) String nome,@RequestParam(required = false) CategoriaServico categoria,@RequestParam(defaultValue = "0") @Min(0) int page,@RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        Pageable pageable = PageRequest.of(page, size);
+    public ResponseEntity<Page<CatalogoServicoResponseDTO>> listar(@RequestParam(required = false) String nome,@RequestParam(required = false) CategoriaServico categoria,@PageableDefault(size = 20) Pageable pageable) {
         return ResponseEntity.ok(catalogoServicoService.listar(nome, categoria, pageable));
     }
     @GetMapping("/{id}")

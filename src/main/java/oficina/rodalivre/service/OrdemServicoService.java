@@ -1,5 +1,7 @@
 package oficina.rodalivre.service;
 import lombok.RequiredArgsConstructor;
+import oficina.rodalivre.api.exceptions.*;
+import lombok.extern.slf4j.Slf4j;
 import oficina.rodalivre.api.dtos.requests.OrdemServicoRequestDTO;
 import oficina.rodalivre.api.dtos.requests.OrdemServicoStatusDTO;
 import oficina.rodalivre.api.dtos.responses.OrdemServicoResponseDTO;
@@ -12,13 +14,13 @@ import oficina.rodalivre.repository.ClienteServicoRepository;
 import oficina.rodalivre.repository.OrdemServicoRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
-import org.springframework.http.HttpStatus;
+import oficina.rodalivre.api.dtos.filters.OrdemServicoFiltroDTO;
+import oficina.rodalivre.repository.specifications.OrdemServicoSpecification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class OrdemServicoService {
@@ -30,31 +32,32 @@ public class OrdemServicoService {
     @Transactional
     public OrdemServicoResponseDTO cadastrar(OrdemServicoRequestDTO request) {
 
+        log.info("Solicitação de nova ordem para clienteId={}, servicoId={}", request.clienteId(), request.servicoId());
         ClienteServicoEntity cliente = clienteRepository
                 .buscarPorIdComBloqueio(request.clienteId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Cliente não encontrado: " + request.clienteId()));
+                .orElseThrow(() -> new ClienteNaoEncontradoException(request.clienteId()));
 
         if (!Boolean.TRUE.equals(cliente.getAtivo())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"Cliente inativo não pode abrir ordens de serviço");
+            throw new ConflitoNegocioException("Cliente inativo não pode abrir ordens de serviço");
         }
 
         CatalogoServicoEntity servico = servicoRepository
                 .findById(request.servicoId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Serviço não encontrado: " + request.servicoId()));
+                .orElseThrow(() -> new ServicoNaoEncontradoException(request.servicoId()));
 
         if (!Boolean.TRUE.equals(servico.getAtivo())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"Serviço inativo não pode ser contratado");
+            throw new ConflitoNegocioException("Serviço inativo não pode ser contratado");
         }
 
         boolean possuiOrdemAberta =
                 ordemRepository.existsByCliente_IdAndStatus(cliente.getId(),StatusOrdem.ABERTA);
 
         if (possuiOrdemAberta) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"O cliente já possui uma ordem de serviço aberta");
+            throw new ConflitoNegocioException("O cliente já possui uma ordem de serviço aberta");
         }
 
         if (request.valor().signum() <= 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"O valor da ordem deve ser maior que zero");
+            throw new RegraInvalidaException("O valor da ordem deve ser maior que zero");
         }
 
         OrdemServicoEntity ordem = OrdemServicoEntity.builder()
@@ -74,38 +77,12 @@ public class OrdemServicoService {
     public Page<OrdemServicoResponseDTO> listar(StatusOrdem status,Long clienteId,Long servicoId,LocalDateTime dataInicio,LocalDateTime dataFim,Pageable pageable) {
 
         if (dataInicio != null && dataFim != null && dataInicio.isAfter(dataFim)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"A data inicial não pode ser posterior à data final"
-            );
+            throw new RegraInvalidaException("A data inicial não pode ser posterior à data final");
         }
 
-        Specification<OrdemServicoEntity> spec =
-                (root, query, cb) -> cb.conjunction();
+        var spec = OrdemServicoSpecification.filtrar(new OrdemServicoFiltroDTO(status, clienteId, servicoId, dataInicio, dataFim));
 
-        if (status != null) {
-            spec = spec.and((root, query, cb) ->
-                    cb.equal(root.get("status"), status));
-        }
-
-        if (clienteId != null) {
-            spec = spec.and((root, query, cb) ->
-                    cb.equal(root.get("cliente").get("id"), clienteId));
-        }
-
-        if (servicoId != null) {
-            spec = spec.and((root, query, cb) ->
-                    cb.equal(root.get("servico").get("id"), servicoId));
-        }
-
-        if (dataInicio != null) {
-            spec = spec.and((root, query, cb) ->
-                    cb.greaterThanOrEqualTo(root.get("dataEntrada"),dataInicio));
-        }
-
-        if (dataFim != null) {
-            spec = spec.and((root, query, cb) ->
-                    cb.lessThanOrEqualTo(root.get("dataEntrada"),dataFim));
-        }
-
+        log.debug("Listando ordens: página={}, tamanho={}", pageable.getPageNumber(), pageable.getPageSize());
         return ordemRepository.findAll(spec, pageable)
                 .map(this::converterParaDTO);
     }
@@ -114,7 +91,7 @@ public class OrdemServicoService {
     public OrdemServicoResponseDTO buscarPorId(Long id) {
 
         OrdemServicoEntity ordem = ordemRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Ordem de serviço não encontrada: " + id));
+                .orElseThrow(() -> new OrdemNaoEncontradaException(id));
         return converterParaDTO(ordem);
     }
 
@@ -123,18 +100,19 @@ public class OrdemServicoService {
 
         OrdemServicoEntity ordem = ordemRepository
                 .buscarPorIdComBloqueio(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Ordem de serviço não encontrada: " + id));
+                .orElseThrow(() -> new OrdemNaoEncontradaException(id));
         StatusOrdem statusAtual = ordem.getStatus();
         StatusOrdem novoStatus = request.status();
 
         if (statusAtual == StatusOrdem.CONCLUIDA || statusAtual == StatusOrdem.CANCELADA) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"Ordens concluídas ou canceladas não podem mudar de status");
+            throw new ConflitoNegocioException("Ordens concluídas ou canceladas não podem mudar de status");
         }
 
         if (novoStatus != StatusOrdem.CONCLUIDA && novoStatus != StatusOrdem.CANCELADA) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"Transição inválida: uma ordem aberta só pode ser concluída ou cancelada");
+            throw new ConflitoNegocioException("Transição inválida: uma ordem aberta só pode ser concluída ou cancelada");
         }
 
+        log.info("Atualizando status da ordem id={} de {} para {}", id, statusAtual, novoStatus);
         ordem.setStatus(novoStatus);
         return converterParaDTO(ordemRepository.save(ordem));
     }

@@ -23,13 +23,7 @@ import java.time.LocalDateTime;
         @Index(name = "idx_ordens_data_entrada", columnList = "data_entrada")
         }
 )
-public class OrdemServicoEntity {     
-
-        @Id
-        @GeneratedValue(strategy = GenerationType.IDENTITY)
-        @Setter(AccessLevel.NONE)
-
-        private Long id;
+public class OrdemServicoEntity extends BaseEntity {
         @ManyToOne(fetch = FetchType.LAZY, optional = false)
         @JoinColumn(name = "cliente_id", nullable = false, foreignKey = @ForeignKey(name = "fk_ordens_cliente"))
 

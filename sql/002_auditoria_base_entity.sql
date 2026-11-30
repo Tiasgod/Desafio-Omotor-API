@@ -1,0 +1,14 @@
+BEGIN;
+ALTER TABLE clientes ADD COLUMN IF NOT EXISTS created_at TIMESTAMP;
+ALTER TABLE clientes ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP;
+ALTER TABLE servicos ADD COLUMN IF NOT EXISTS created_at TIMESTAMP;
+ALTER TABLE servicos ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP;
+ALTER TABLE ordens_servico ADD COLUMN IF NOT EXISTS created_at TIMESTAMP;
+ALTER TABLE ordens_servico ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP;
+UPDATE clientes SET created_at = COALESCE(created_at, data_cadastro) WHERE created_at IS NULL;
+UPDATE clientes SET updated_at = COALESCE(updated_at, created_at) WHERE updated_at IS NULL;
+UPDATE servicos SET created_at = COALESCE(created_at, CURRENT_TIMESTAMP) WHERE created_at IS NULL;
+UPDATE servicos SET updated_at = COALESCE(updated_at, created_at) WHERE updated_at IS NULL;
+UPDATE ordens_servico SET created_at = COALESCE(created_at, data_entrada) WHERE created_at IS NULL;
+UPDATE ordens_servico SET updated_at = COALESCE(updated_at, created_at) WHERE updated_at IS NULL;
+COMMIT;

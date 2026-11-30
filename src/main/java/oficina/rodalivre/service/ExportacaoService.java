@@ -1,4 +1,5 @@
 package oficina.rodalivre.service;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.stereotype.Service;
@@ -9,6 +10,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.format.DateTimeFormatter;
 
+@Slf4j
 @Service
 public class ExportacaoService {
 
@@ -97,6 +99,7 @@ public class ExportacaoService {
 
     @Transactional(readOnly = true)
     public byte[] exportarCsv() {
+        log.info("Iniciando exportação consolidada de ordens, clientes e serviços para CSV");
         return jdbcTemplate.query(SQL, (ResultSetExtractor<byte[]>) rs -> {
             StringBuilder csv = new StringBuilder();
 
